@@ -53,6 +53,8 @@ WIDGETS.push({
 const fbLeft  = x => `calc(var(--fb-pl, 10mm) - 10mm + ${x} * var(--scr-page-w) / 100)`;
 const fbWidth = w => `calc(${w} * var(--scr-page-w) / 100)`;
 const fbTop   = y => `calc(${y} * var(--scr-page-h) / 100)`;
+// Position (nicht Höhe): zusätzlich die Lochrand-Verschiebung der Seite (--pg-dy, Querformat)
+const fbTopPos = y => `calc(var(--pg-dy, 0mm) + ${y} * var(--scr-page-h) / 100)`;
 
 // Baut das absolut positionierte Overlay-Element einer Box (inkl. Kind-Widget).
 function makeFloatEl(f) {
@@ -61,7 +63,7 @@ function makeFloatEl(f) {
   // die im Druck ausgeblendet wird) — sonst druckt der gestrichelte groupBorderCss-Fallback mit.
   div.className = 'wwrap floatbox' + wrapEckenClass(f) + (frameBorder(f) ? '' : ' float-noborder') + (selId === f.id ? ' sel' : '');
   div.dataset.id = f.id;
-  div.style.cssText = `position:absolute;left:${fbLeft(f.x)};top:${fbTop(f.y)};width:${fbWidth(f.w)};`
+  div.style.cssText = `position:absolute;left:${fbLeft(f.x)};top:${fbTopPos(f.y)};width:${fbWidth(f.w)};`
     + `min-height:${fbTop(f.h)};z-index:40;box-sizing:border-box;margin:0;`;
 
   const frameStyle = frameDeco(f)
@@ -198,7 +200,7 @@ function fbStartDrag(e, id) {
     const dx = (ev.clientX - sx) / pw * 100, dy = (ev.clientY - sy) / ph * 100;
     w.x = Math.max(0, Math.min(100 - w.w, ox + dx));
     w.y = Math.max(0, Math.min(100 - 1, oy + dy));
-    div.style.left = fbLeft(w.x); div.style.top = fbTop(w.y);
+    div.style.left = fbLeft(w.x); div.style.top = fbTopPos(w.y);
   };
   const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); renderProps(id); };
   document.addEventListener('mousemove', move);

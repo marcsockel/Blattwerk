@@ -222,7 +222,7 @@ function tfRebalance() {
       const txtEl = wrap.querySelector('[data-flowtext]');
       if (!txtEl) continue;
       const pxPerMm = pageEl.offsetWidth / geom().scrW;
-      const maxBottom = geom().endTop * pxPerMm;
+      const maxBottom = (geom().endTop + (typeof pageDyMm === 'function' ? pageDyMm(pageEl) : 0)) * pxPerMm;
       const overhead = wrap.offsetHeight - txtEl.offsetHeight;
       const avail = maxBottom - wrap.offsetTop - overhead - (parseFloat(getComputedStyle(wrap).marginBottom) || 0);
       const from = s === 0 ? 0 : Math.min(splits[s - 1], toks.length);

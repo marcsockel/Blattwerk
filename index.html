@@ -51,6 +51,9 @@ body.landscape{
   --prn-page-w:297mm;
   --prn-page-minh:207mm;
   --prn-page-maxh:209mm;
+  /* Querformat: gelocht wird die LANGE Kante = oben (Rückseiten: unten). Links/rechts braucht es
+     keinen Lochrand → Druckbereich waagerecht mittig (20mm / 20mm statt 25 / 15). */
+  --prn-pad:13mm calc(20mm - var(--extra-w) / 2) 5mm calc(20mm - var(--extra-w) / 2);
 }
 body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;display:flex;flex-direction:column;overflow:hidden;color:#1c1e23;}
 /* Toolbar */
@@ -96,7 +99,45 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;display:f
    damit der Abstand am Bildschirm dem Druck entspricht (WYSIWYG). */
 .page{width:var(--scr-page-w);min-height:var(--scr-page-h);background:#fff;border-radius:4px;box-shadow:0 4px 22px rgba(0,0,0,.12);padding:var(--page-pad);border-top:5px solid #ccc;box-sizing:border-box;position:relative;cursor:default;}
 .page.page-active{border-top-color:var(--acc3);}
-.page-end{position:absolute;left:0;right:0;top:var(--page-end-top);border-top:2px dashed rgba(255,0,170,.3);pointer-events:none;}
+/* --pg-dy (setzt renderPage je Seite): senkrechte Verschiebung des Inhalts fürs Querformat-Lochen.
+   Gilt für Fluss-Inhalt (padding-top), Ende-Linie, Seitenrahmen, schwebende Rahmen und Zeichenebene. */
+.page{padding-top:calc(13mm + var(--pg-dy,0mm));}
+.page.loch-oben .pg-num,.page.loch-oben .pg-brand{bottom:4mm;} /* unten bleiben nur 10 mm Rand */
+/* Lochrand andeuten (nur Bildschirm): Die Bildschirm-Seite zeigt links nur 10 der 25 mm Druckrand.
+   Ein angesetzter 15-mm-Streifen ergänzt das Blatt auf die echte Breite und zeigt die beiden
+   Locher-Löcher (ISO 838: 80 mm Abstand, mittig, 12 mm vom Rand, Ø 6 mm). Reine Optik per
+   ::before – Seitenmaße, Überlauf-Rechnung und Druck bleiben unberührt.
+   Beidseitig: Rückseiten haben den Lochrand rechts. */
+@media screen{
+  .page{margin-left:15mm;border-top-left-radius:0;border-bottom-left-radius:0;}
+  .page::before{content:'';position:absolute;top:-5px;bottom:0;left:-15mm;width:15mm;pointer-events:none;
+    background-color:#fff;border-top:5px solid;border-top-color:inherit;border-radius:4px 0 0 4px;
+    box-shadow:-6px 4px 22px -6px rgba(0,0,0,.12);clip-path:inset(-40px 0 -40px -40px); /* Schatten nicht über die Seite legen */
+    background-image:
+      radial-gradient(circle at 12mm calc(50% - 40mm),var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm),
+      radial-gradient(circle at 12mm calc(50% + 40mm),var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm);}
+  body.print-ds .page.page-back{margin-left:0;margin-right:15mm;border-radius:4px 0 0 4px;}
+  body.print-ds .page.page-back::before{left:auto;right:-15mm;border-radius:0 4px 4px 0;
+    box-shadow:6px 4px 22px -6px rgba(0,0,0,.12);clip-path:inset(-40px -40px -40px 0);
+    background-image:
+      radial-gradient(circle at 3mm calc(50% - 40mm),var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm),
+      radial-gradient(circle at 3mm calc(50% + 40mm),var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm);}
+  /* Querformat: das Blatt hängt an der LANGEN Kante im Ordner → Löcher oben oder unten
+     (Optionen → Lochrand; beidseitig: Rückseiten jeweils gegenüber). Klassen loch-oben/-unten setzt
+     renderPage; --pg-dy schiebt den Inhalt so, dass die Lochseite 20 mm Rand hat (siehe pageLoch()).
+     Kein Streifen nötig – die Bildschirm-Seite zeigt oben/unten schon den echten Blattrand. */
+  body.landscape .page,body.landscape.print-ds .page.page-back{margin-left:0;margin-right:0;border-radius:4px;}
+  body.landscape .page::before,body.landscape.print-ds .page.page-back::before{top:0;bottom:auto;left:0;right:0;width:auto;height:16mm;z-index:45;
+    border:0;border-radius:0;box-shadow:none;clip-path:none;background-color:transparent;
+    background-image:
+      radial-gradient(circle at calc(50% - 40mm) 12mm,var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm),
+      radial-gradient(circle at calc(50% + 40mm) 12mm,var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm);}
+  body.landscape .page.loch-unten::before,body.landscape.print-ds .page.page-back.loch-unten::before{top:auto;bottom:0;
+    background-image:
+      radial-gradient(circle at calc(50% - 40mm) 4mm,var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm),
+      radial-gradient(circle at calc(50% + 40mm) 4mm,var(--bg) 0 2.75mm,#c3c8d0 2.8mm 3mm,transparent 3.05mm);}
+}
+.page-end{position:absolute;left:0;right:0;top:calc(var(--page-end-top) + var(--pg-dy,0mm));border-top:2px dashed rgba(255,0,170,.3);pointer-events:none;}
 .page-end::after{content:"Ende Seite";position:absolute;right:8px;top:3px;font-size:9px;color:rgba(255,0,170,.5);font-family:sans-serif;letter-spacing:.5px;}
 .page-hint{border:2.5px dashed #d0cec8;border-radius:9px;padding:28px;text-align:center;color:#bbb;font-size:14px;font-weight:600;margin-top:10px;}
 .page-spacer{height:16px;flex-shrink:0;}
@@ -159,6 +200,8 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;display:f
 /* Kind-Widget im schwebenden Rahmen: eigene Sortier-/Lösch-Buttons & Ziehgriff ausblenden */
 .float-child .wacts,.float-child .dh{display:none!important;}
 .float-child .wwrap{margin-bottom:0!important;}
+/* Gruppe: unter der letzten Zeile kein Widget-Abstand → innen oben und unten gleich viel Platz */
+.group-kids > :last-child,.group-kids > :last-child:not(.wwrap) > .wwrap{margin-bottom:0!important;}
 /* Schwebender Rahmen ohne gewählten Rahmen: Bildschirm-Hilfslinie nur bei Auswahl (Druck: weg) */
 .float-noborder.sel > .winner{outline:1px dashed #cfcfcf;outline-offset:-2px;}
 .frame-noborder{outline:1px dashed #d2cfc8;outline-offset:-2px;}  /* rahmenlose Gruppe sichtbar (Bildschirm) */
@@ -177,7 +220,7 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;display:f
    Das Widget bekommt nach oben so viel Platz, dass zwischen Symbol und dem Widget darüber der normale
    Abstand (14 px) bleibt — das weiße Feld hinter dem Symbol überdeckt dann nichts (Schatten, Rahmen …).
    Die Ränder zweier Widgets untereinander verschmelzen (der größere gilt) → Überstand + 14. */
-.wwrap:has(.ib-sym-klein){margin-top:28px;} .wwrap:has(.ib-sym-mittel){margin-top:34px;} .wwrap:has(.ib-sym-gross){margin-top:40px;}
+.wwrap:has(.ib-sym-klein){margin-top:21px;} .wwrap:has(.ib-sym-mittel){margin-top:27px;} .wwrap:has(.ib-sym-gross){margin-top:33px;}
 /* Platzhalter: unsichtbar (nur Abstand), Auswahl über .wwrap-Outline */
 .ph-spacer{border:none;background:transparent;box-sizing:border-box;}
 /* Optionaler Schatten (Rahmen/Fläche) – liegt nach außen, ändert die Breite/Layout NICHT */
@@ -224,6 +267,17 @@ body.props-resizing iframe,body.props-resizing #canvas-area{pointer-events:none;
 *{user-select:none;}input,textarea,[contenteditable]{user-select:text;}
 @page{size:A4 portrait;margin:0;}
 .pg-num{display:none;position:absolute;bottom:8mm;right:10mm;font-size:10px;color:#333;}
+/* Seitenrahmen (Optionen → Seitenrahmen): liegt im Seitenrand rund um den Inhaltsbereich (4mm Luft,
+   unten 3mm) – der Inhalt wird dadurch NICHT kleiner. Druck-Position siehe @media print. */
+.pg-frame{position:absolute;top:calc(9mm + var(--pg-dy,0mm));left:6mm;right:6mm;height:calc(var(--page-end-top) - 6mm);pointer-events:none;box-sizing:border-box;}
+.page.loch-oben .pg-frame{height:calc(var(--page-end-top) - 7.5mm);} /* Querformat, Lochrand oben: unten enger, damit Seitenzahl/Schriftzug frei bleiben */
+.pg-frame.pf-rund{border-radius:14px;}
+.pg-frame.pf-thin{border:1.3px solid #333;}
+.pg-frame.pf-thick{border:3px solid #333;}
+.pg-frame.pf-double{border:5px double #333;}
+.pg-frame.pf-dashed{border:1.6px dashed #444;}
+.pg-frame.pf-dots{border:3.2px dotted #444;}
+.pg-frame svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
 /* Dezente Marke mittig im Footer (Höhe der Seitenzahl) — nur im Druck sichtbar. */
 /* Unsichtbares Kürzel unten rechts (weiß auf weiß) — nur im Druck */
 .pg-sig{display:none;position:absolute;bottom:5mm;right:5mm;font-size:7px;font-weight:700;color:#fff;font-family:'Nunito',sans-serif;pointer-events:none;}
@@ -279,11 +333,13 @@ body.props-resizing iframe,body.props-resizing #canvas-area{pointer-events:none;
         height:var(--print-page-max-px,var(--prn-page-maxh));
         min-height:var(--print-page-min-px,var(--prn-page-minh));
         max-height:var(--print-page-max-px,var(--prn-page-maxh));
-        overflow:hidden;padding:var(--prn-pad);page-break-inside:avoid;break-inside:avoid;}
+        overflow:hidden;padding:var(--prn-pad);padding-top:calc(13mm + var(--pg-dy,0mm));page-break-inside:avoid;break-inside:avoid;}
   /* Standard (einseitig + beidseitig-Vorderseiten): breiter Rand LINKS (25mm) zum Lochen. */
   .page{--fb-pl:25mm;} /* linker Rand im Druck → schwebende Rahmen bleiben relativ zum Inhalt an ihrer Stelle (floatbox.js fbLeft) */
   body.print-ds .page.page-back{--fb-pl:calc(15mm - var(--extra-w));}
-  body.print-ds .page.page-back{padding-left:calc(15mm - var(--extra-w));padding-right:25mm;} /* beidseitig: Rückseiten (pageIdx ungerade) spiegeln → breiter Rand rechts (Bundsteg). Klasse statt :nth-of-type, da .page-spacer die Zählung verfälscht. */
+  body.landscape .page,body.landscape.print-ds .page.page-back{--fb-pl:calc(20mm - var(--extra-w) / 2);} /* Querformat: mittig, nichts spiegeln */
+  body.landscape .pg-frame,body.landscape.print-ds .page.page-back .pg-frame{left:calc(16mm - var(--extra-w) / 2);right:calc(16mm - var(--extra-w) / 2);}
+  body:not(.landscape).print-ds .page.page-back{padding-left:calc(15mm - var(--extra-w));padding-right:25mm;} /* beidseitig: Rückseiten (pageIdx ungerade) spiegeln → breiter Rand rechts (Bundsteg). Klasse statt :nth-of-type, da .page-spacer die Zählung verfälscht. */
   #canvas-area .page{page-break-after:always;break-after:page;}
   #canvas-area .page:last-of-type{page-break-after:auto;break-after:auto;}
   /* Safari-Fallback Querformat: Safari ignoriert @page size:landscape → Seiten werden um 90°
@@ -301,6 +357,9 @@ body.props-resizing iframe,body.props-resizing #canvas-area{pointer-events:none;
   .page-hint,.empty-del{display:none!important;}
   .pg-brand{display:block;}
   .pg-sig{display:block;}
+  /* Seitenrahmen folgt den Druckrändern (25mm Lochrand links; beidseitig auf Rückseiten gespiegelt) */
+  .pg-frame{left:21mm;right:calc(11mm - var(--extra-w));}
+  body.print-ds .page.page-back .pg-frame{left:calc(11mm - var(--extra-w));right:21mm;}
   .page-end,.page-spacer{display:none;}
   body{background:#fff;height:auto;}
   .wwrap{outline:none!important;margin-bottom:14px;} /* = Bildschirm-Abstand → WYSIWYG (war 12px, Druck dadurch enger) */
@@ -365,14 +424,41 @@ body.debug-series .series::after{content:attr(data-fit) " Spalten / " attr(data-
         <button id="or-portrait" onclick="setOrientation('portrait')" style="flex:1;padding:6px 4px;border-radius:5px;border:1.5px solid #89b4fa;background:#89b4fa;color:#1c1e23;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;">▯ Hochformat</button>
         <button id="or-landscape" onclick="setOrientation('landscape')" style="flex:1;padding:6px 4px;border-radius:5px;border:1.5px solid #2f3239;background:#24262c;color:#cdd6f4;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;">▭ Querformat</button>
       </div>
+      <div id="opt-loch-row" style="display:none;">
+        <div style="font-size:11px;color:#cdd6f4;margin-bottom:6px;font-weight:700;">Lochrand (Querformat)</div>
+        <div style="display:flex;gap:6px;margin-bottom:12px;">
+          <button id="loch-oben" onclick="setLochrand('oben')" style="flex:1;padding:6px 4px;border-radius:5px;border:1.5px solid #2f3239;background:#24262c;color:#cdd6f4;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;">Oben</button>
+          <button id="loch-unten" onclick="setLochrand('unten')" style="flex:1;padding:6px 4px;border-radius:5px;border:1.5px solid #2f3239;background:#24262c;color:#cdd6f4;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;">Unten</button>
+        </div>
+      </div>
       <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12px;color:#cdd6f4;margin-bottom:10px;">
         <input type="checkbox" id="opt-pagenums" onchange="printOpts.pageNumbers=this.checked;updatePrintStyle()">
         Seitenzahlen anzeigen
       </label>
       <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12px;color:#cdd6f4;margin-bottom:10px;">
-        <input type="checkbox" id="opt-doublesided" onchange="printOpts.doubleSided=this.checked;updatePrintStyle()">
+        <input type="checkbox" id="opt-doublesided" onchange="printOpts.doubleSided=this.checked;updatePrintStyle();if(_orientation==='landscape')render()">
         Beidseitiger Druck
       </label>
+      <div style="border-top:1px solid #24262c;margin-top:2px;padding-top:10px;">
+        <div style="font-size:11px;color:#cdd6f4;margin-bottom:6px;font-weight:700;">Seitenrahmen</div>
+        <select id="opt-pf-stil" onchange="setPageFrame('stil',this.value)" style="width:100%;padding:5px 6px;border-radius:5px;border:1.5px solid #2f3239;background:#24262c;color:#cdd6f4;font-family:inherit;font-size:12px;margin-bottom:8px;">
+          <option value="none">Kein Rahmen</option>
+          <option value="thin">Dünn</option>
+          <option value="thick">Dick</option>
+          <option value="double">Doppelt</option>
+          <option value="dashed">Gestrichelt</option>
+          <option value="dots">Gepunktet</option>
+          <option value="ink">✒ Tusche (handgezeichnet)</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12px;color:#cdd6f4;margin-bottom:8px;">
+          <input type="checkbox" id="opt-pf-rund" onchange="setPageFrame('rund',this.checked)">
+          Runde Ecken
+        </label>
+        <label style="display:flex;align-items:center;gap:9px;cursor:pointer;font-size:12px;color:#cdd6f4;">
+          <input type="checkbox" id="opt-pf-erste" onchange="setPageFrame('nurErste',this.checked)">
+          Nur erste Seite
+        </label>
+      </div>
       <div style="border-top:1px solid #24262c;margin-top:10px;padding-top:10px;">
         <button onclick="doPrintSolutions()" style="width:100%;padding:6px;border:none;border-radius:5px;background:#24262c;color:#cdd6f4;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;">Lösung drucken</button>
       </div>
@@ -523,7 +609,7 @@ const WIDGETS = [];
 <!-- ── Widget scripts ──────────────────────────────────────────── -->
 <script src="widgets/heading.js?v=2"></script>
 <script src="widgets/text.js?v=9"></script>
-<script src="widgets/textfluss.js?v=2"></script>
+<script src="widgets/textfluss.js?v=3"></script>
 <script src="widgets/image.js?v=5"></script>
 <script src="widgets/qr.js?v=3"></script>
 <script src="widgets/selbst.js?v=5"></script>
@@ -593,8 +679,8 @@ const WIDGETS = [];
 <script src="widgets/kuchendiagramm.js"></script>
 <script src="widgets/strichliste.js?v=2"></script>
 <script src="widgets/group.js?v=2"></script>
-<script src="widgets/floatbox.js?v=4"></script>
-<script src="widgets/leinwand.js?v=31"></script>
+<script src="widgets/floatbox.js?v=5"></script>
+<script src="widgets/leinwand.js?v=33"></script>
 
 <script>
 // ── Lookup map (built after all widgets are registered) ───────────
@@ -1280,6 +1366,7 @@ function renderPage(pageWidgets, pageIdx, range, isAutoPage, nextIsAuto){
   const isActive=pageIdx===activePage;
   const pageDiv=document.createElement("div");
   pageDiv.className="page"+(isActive?" page-active":"")+(isAutoPage?" page-overflow":"")+(nextIsAuto?" page-before-overflow":"")+(pageIdx%2===1?" page-back":"");
+  { const L=pageLoch(pageIdx); if(L.seite){ pageDiv.classList.add('loch-'+L.seite); pageDiv.style.setProperty('--pg-dy',L.dy+'mm'); } pageDiv.dataset.dy=L.dy; }
   pageDiv.onclick=e=>{
     if(!e.target.closest(".wwrap")){
       if(activePage!==pageIdx){activePage=pageIdx;render();return;}
@@ -1364,6 +1451,7 @@ function renderPage(pageWidgets, pageIdx, range, isAutoPage, nextIsAuto){
     pageDiv.appendChild(delBtn);
   }
   const pe=document.createElement("div");pe.className="page-end";pageDiv.appendChild(pe);
+  const pf=pageFrameHtml(pageIdx); if(pf) pageDiv.insertAdjacentHTML('afterbegin',pf);
   return pageDiv;
 }
 
@@ -1681,7 +1769,7 @@ function checkOverflow(ranges){
     const breakIdx=range.end; // Index des Pagebreaks in widgets[]
     if(breakIdx>=widgets.length||widgets[breakIdx].type!=='pagebreak'||!widgets[breakIdx].auto)continue;
     const pxPerMm=pageEl.offsetWidth/geom().scrW;
-    const maxBottom=geom().endTop*pxPerMm; // Inhalts-Unterkante (orientierungsabhängig, siehe PAGE_GEOM)
+    const maxBottom=(geom().endTop+pageDyMm(pageEl))*pxPerMm; // Inhalts-Unterkante (orientierungsabhängig, siehe PAGE_GEOM; + Lochrand-Verschiebung)
     // Nur Top-Level-Einheiten messen: Kinder INNERHALB einer Gruppe (.group-frame)
     // ausschließen — die Gruppe zählt als ein Block und wird nie gesplittet.
     const wraps=[...pageEl.querySelectorAll('.wwrap')].filter(el=>!el.closest('.group-frame')&&!el.closest('.floatbox,.zeichenebene,.wrep'));
@@ -1726,7 +1814,7 @@ function checkOverflow(ranges){
     const range=ranges[pi];
     if(!range)continue;
     const pxPerMm=pageEl.offsetWidth/geom().scrW;
-    const maxBottom=geom().endTop*pxPerMm; // Inhalts-Unterkante (orientierungsabhängig, siehe PAGE_GEOM)
+    const maxBottom=(geom().endTop+pageDyMm(pageEl))*pxPerMm; // Inhalts-Unterkante (orientierungsabhängig, siehe PAGE_GEOM; + Lochrand-Verschiebung)
     // Kinder in Gruppen ausschließen (siehe oben); Gruppe = atomare Einheit.
     const wraps=[...pageEl.querySelectorAll('.wwrap')].filter(el=>!el.closest('.group-frame')&&!el.closest('.floatbox,.zeichenebene,.wrep'));
     for(let i=0;i<wraps.length;i++){
@@ -2314,6 +2402,7 @@ function copyWidget(){
   if(selId==null)return false;
   const items=clipCollect(selId); if(!items)return false;
   _wClip={t:Date.now(),items:JSON.parse(JSON.stringify(items))};
+  if(typeof lwClipLeeren==='function')lwClipLeeren(); // zuletzt Kopiertes gewinnt
   try{ localStorage.setItem(CLIP_KEY,JSON.stringify(_wClip)); }
   catch(e){ try{ localStorage.removeItem(CLIP_KEY); }catch(e2){} }
   return true;
@@ -2561,7 +2650,7 @@ async function blattSave() {
     }
   }
 
-  zip.file('document.json', JSON.stringify({ version:BLATT_VERSION, name:base, idC, orientation:_orientation, widgets:wcopy }, null, 2));
+  zip.file('document.json', JSON.stringify({ version:BLATT_VERSION, name:base, idC, orientation:_orientation, lochrand:_lochrand, pageFrame:_pageFrame, widgets:wcopy }, null, 2));
   const blob = await zip.generateAsync({ type:'blob', compression:'DEFLATE' });
 
   // Echter „Speichern unter"-Dialog via File System Access API (Chrome/Edge): Name aus dem
@@ -2639,6 +2728,7 @@ async function blattOpen(file) {
   idC = doc.idC || Math.max(0, ...loaded.map(w => w.id), 0);
   selId = null; activePage = 0;
   applyOrientation(doc.orientation||'portrait'); // Ausrichtung aus Datei übernehmen
+  applyPageFrame(doc.pageFrame); applyLochrand(doc.lochrand);
   _fileHandle = null; // über Datei-Input geöffnet → kein beschreibbares Handle; nächstes Speichern fragt
   render(); desel();
   _dirty=false; // frisch geladen = nichts Ungespeichertes
@@ -2687,7 +2777,7 @@ async function draftSave(){
   try{
     const db=await _draftDb();
     // widgets wird per Structured-Clone gespeichert (Base64-Bilder inklusive).
-    const rec={ widgets, idC, orientation:_orientation, name:(document.getElementById('blatt-name')?.value||''), savedAt:Date.now() };
+    const rec={ widgets, idC, orientation:_orientation, lochrand:_lochrand, pageFrame:_pageFrame, name:(document.getElementById('blatt-name')?.value||''), savedAt:Date.now() };
     await new Promise((res,rej)=>{ const tx=db.transaction(DRAFT_STORE,'readwrite'); tx.objectStore(DRAFT_STORE).put(rec,DRAFT_KEY); tx.oncomplete=res; tx.onerror=()=>rej(tx.error); });
   }catch(e){ console.warn('Autosave fehlgeschlagen:',e); }
 }
@@ -2729,6 +2819,7 @@ function showRestoreBanner(draft){
     selId=null; activePage=0;
     const nameEl=document.getElementById('blatt-name'); if(nameEl&&draft.name)nameEl.value=draft.name;
     applyOrientation(draft.orientation||'portrait');
+    applyPageFrame(draft.pageFrame); applyLochrand(draft.lochrand);
     render(); desel();
     _dirty=true; // wiederhergestellt, aber noch nicht als .blatt gespeichert
     bar.remove();
@@ -2845,6 +2936,61 @@ function updatePrintStyle() {
   document.getElementById('dyn-print-style').textContent = css;
 }
 
+// ── Seitenrahmen (global fürs ganze Blatt) ───────────────────────
+// Liegt im Seitenrand um den Inhaltsbereich (CSS .pg-frame) → nichts verkleinert sich.
+// Wird mit dem Blatt gespeichert (document.json / Entwurf: pageFrame).
+let _pageFrame={stil:'none',rund:true,nurErste:false};
+const PAGE_FRAME_STILE=['none','thin','thick','double','dashed','dots','ink'];
+function applyPageFrame(pf){
+  pf=pf||{};
+  _pageFrame={stil:PAGE_FRAME_STILE.includes(pf.stil)?pf.stil:'none',rund:pf.rund!==false,nurErste:!!pf.nurErste};
+  updatePageFrameUI();
+}
+function setPageFrame(k,v){
+  _pageFrame[k]=v;
+  _dirty=true; scheduleDraftSave();
+  updatePageFrameUI();
+  render();
+}
+function updatePageFrameUI(){
+  const s=document.getElementById('opt-pf-stil'); if(s) s.value=_pageFrame.stil;
+  const r=document.getElementById('opt-pf-rund'); if(r) r.checked=!!_pageFrame.rund;
+  const e=document.getElementById('opt-pf-erste'); if(e) e.checked=!!_pageFrame.nurErste;
+}
+function pageFrameHtml(pageIdx){
+  const pf=_pageFrame;
+  if(!pf||pf.stil==='none'||(pf.nurErste&&pageIdx>0)) return '';
+  const rund=pf.rund?' pf-rund':'';
+  if(pf.stil!=='ink') return `<div class="pg-frame pf-${pf.stil}${rund}"></div>`;
+  // Tusche: derselbe handgezeichnete Strich wie beim Widget-Rahmen. Größe aus der Seitengeometrie
+  // (Bildschirm und Druck gleich groß) → kein Nachmessen nötig; jede Seite bekommt ihren eigenen Strich.
+  const mm=96/25.4, g=geom();
+  const W=Math.round((g.scrW-12)*mm), H=Math.round((g.endTop-6)*mm);
+  const inner=frameInkSvgInner({id:900001+pageIdx,ecken:pf.rund?'rund':'eckig'},W,H);
+  return `<div class="pg-frame"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${inner}</svg></div>`;
+}
+
+// ── Lochrand im Querformat ───────────────────────────────────────
+// Ein Querformat-Blatt hängt an seiner langen Kante im Ordner: je nach Abheften ist das beim
+// Lesen OBEN oder UNTEN (_lochrand). Beidseitig: Rückseiten liegen gegenüber. Die Lochseite
+// bekommt 20 mm Rand, die andere 10 mm (Grundlayout: 13 oben / 17 unten) → Inhalt rückt um
+// dy = +7 mm (oben) bzw. −3 mm (unten); die Inhaltshöhe bleibt gleich. Hochformat: dy = 0.
+let _lochrand='oben';
+function pageLoch(pageIdx){
+  if(_orientation!=='landscape') return {seite:'',dy:0};
+  let seite=_lochrand==='unten'?'unten':'oben';
+  if(printOpts.doubleSided&&pageIdx%2===1) seite=seite==='oben'?'unten':'oben';
+  return {seite, dy:seite==='oben'?7:-3};
+}
+function pageDyMm(pageEl){ return (pageEl&&parseFloat(pageEl.dataset.dy))||0; }
+function applyLochrand(v){ _lochrand=v==='unten'?'unten':'oben'; updateOrientationUI(); }
+function setLochrand(v){
+  if(v===_lochrand) return;
+  applyLochrand(v);
+  _dirty=true; scheduleDraftSave();
+  render();
+}
+
 // ── Seitenausrichtung (Hoch-/Querformat) ─────────────────────────
 // Wendet die Ausrichtung an: CSS via body.landscape (steuert alle --*-Variablen),
 // JS via _orientation (geom() für Überlauf/Übersicht). Kein render() hier — Aufrufer
@@ -2866,6 +3012,14 @@ function updateOrientationUI(){
   [['or-portrait','portrait'],['or-landscape','landscape']].forEach(([id,val])=>{
     const b=document.getElementById(id); if(!b)return;
     const on=_orientation===val;
+    b.style.borderColor=on?'#89b4fa':'#2f3239';
+    b.style.background=on?'#89b4fa':'#24262c';
+    b.style.color=on?'#1c1e23':'#cdd6f4';
+  });
+  const row=document.getElementById('opt-loch-row'); if(row) row.style.display=_orientation==='landscape'?'block':'none';
+  [['loch-oben','oben'],['loch-unten','unten']].forEach(([id,val])=>{
+    const b=document.getElementById(id); if(!b)return;
+    const on=_lochrand===val;
     b.style.borderColor=on?'#89b4fa':'#2f3239';
     b.style.background=on?'#89b4fa':'#24262c';
     b.style.color=on?'#1c1e23':'#cdd6f4';

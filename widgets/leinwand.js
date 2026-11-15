@@ -649,6 +649,45 @@ function lwDuplizieren(id) {
   lwSetzeAuswahl(id, neu.map(c => c.id), _lwSel && _lwSel.ebene || 0);
   lwRefresh(id);
 }
+// ── Zwischenablage für Elemente (Strg/Cmd+C, X, V) ────────────────
+// Einfügen in eine andere Leinwand/Zeichenebene (z. B. nächste Seite) → exakt dieselbe Stelle;
+// in dieselbe Fläche bzw. wiederholt → leicht versetzt, damit die Kopie sichtbar ist.
+let _lwClip = null;          // { src: Widget-ID, items: [...], n: { Widget-ID: Anzahl Einfügungen } }
+function lwClipLeeren() { _lwClip = null; }
+function lwKopieren(id) {
+  const w = lwW(id), items = lwAuswahl(w); if (!items.length) return false;
+  const ids = new Set(items.map(i => i.id));
+  _lwClip = { src: id, n: {}, items: items.map(it => {
+    const c = JSON.parse(JSON.stringify(it));
+    // nur Gruppen mitnehmen, die vollständig kopiert werden
+    c.gruppen = lwPfad(it).filter(g => lwMitglieder(w, g).every(m => ids.has(m.id)));
+    return c;
+  }) };
+  if (typeof _wClip !== 'undefined') { _wClip = null; try { localStorage.removeItem(CLIP_KEY); } catch (e) {} }
+  return true;
+}
+function lwEinfuegen(id) {
+  const w = lwW(id); if (!w || !_lwClip || !Array.isArray(w.items)) return false;
+  saveHistory();
+  const k = (_lwClip.n[id] || 0) + (id === _lwClip.src ? 1 : 0);   // 0 = gleiche Stelle
+  _lwClip.n[id] = (_lwClip.n[id] || 0) + 1;
+  const dx = 3 * k, dy = 3 * k;
+  let next = 1 + Math.max(0, ...w.items.map(i => i.id)), gnext = lwNeueGruppenId(w);
+  const gmap = {};
+  const neu = _lwClip.items.map(it => {
+    const c = JSON.parse(JSON.stringify(it));
+    c.id = next++;
+    c.gruppen = (c.gruppen || []).map(g => { if (!(g in gmap)) gmap[g] = gnext++; return gmap[g]; });
+    if (!k) return c;
+    if (lwIstLinie(c)) { c.x1 += dx; c.x2 += dx; c.y1 += dy; c.y2 += dy; }
+    else { c.x += dx; c.y += dy; }
+    return c;
+  });
+  w.items.push(...neu);
+  lwSetzeAuswahl(id, neu.map(c => c.id), 0);
+  lwRefresh(id);
+  return true;
+}
 function lwLoeschen(id) {
   const w = lwW(id), ids = lwSelIds(w); if (!ids.length) return;
   saveHistory();
@@ -1021,12 +1060,20 @@ document.addEventListener('pointerup', () => {
 
 // ── Tastatur (aufgerufen vom globalen keydown in index.html; true = erledigt) ──
 // Entf/⌫ = Element löschen · Pfeiltasten = verschieben (Shift = größere Schritte)
+// Strg/Cmd+C / X / V = kopieren, ausschneiden, einfügen (auch auf eine andere Seite, gleiche Stelle)
 // Strg/Cmd+D = duplizieren · Esc = Zeichnen abbrechen bzw. Element abwählen
 function lwTaste(e) {
   if (_lwZeichne && e.key === 'Escape') { const id = _lwZeichne.id; _lwZeichne = null; lwRefresh(id); return true; }
+  const mod = e.ctrlKey || e.metaKey, taste = (e.key || '').toLowerCase();
+  // Einfügen geht auch ohne gewähltes Element: Ziel ist die gewählte Leinwand / Zeichenebene der Seite
+  if (mod && !e.shiftKey && !e.altKey && taste === 'v' && _lwClip) {
+    const ziel = lwW(selId);
+    if (ziel && (ziel.type === 'zeichenebene' || ziel.type === 'leinwand')) return lwEinfuegen(ziel.id);
+  }
   if (!_lwSel || selId !== _lwSel.id) return false;
   const id = _lwSel.id, w = lwW(id), items = lwAuswahl(w); if (!items.length) return false;
-  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.shiftKey && !e.altKey && taste === 'c') return lwKopieren(id);
+  if (mod && !e.shiftKey && !e.altKey && taste === 'x') { if (lwKopieren(id)) lwLoeschen(id); return true; }
   if (e.key === 'Delete' || e.key === 'Backspace') { lwLoeschen(id); return true; }
   if (e.key === 'Escape') { _lwSel = null; lwRefresh(id); return true; }
   if (mod && (e.key === 'd' || e.key === 'D')) { lwDuplizieren(id); return true; }
@@ -1094,7 +1141,7 @@ function zeLayerEl(f) {
   div.className = 'wwrap zeichenebene' + (selId === f.id ? ' sel' : '');
   div.dataset.id = f.id;
   // gleiche mm-Geometrie wie schwebende Rahmen (floatbox.js) → im Druck exakt an derselben Stelle
-  div.style.cssText = `position:absolute;left:${fbLeft(0)};top:0;width:${fbWidth(100)};height:${fbTop(100)};`
+  div.style.cssText = `position:absolute;left:${fbLeft(0)};top:var(--pg-dy, 0mm);width:${fbWidth(100)};height:${fbTop(100)};`
     + `z-index:45;margin:0;pointer-events:${_zeBearbeiten ? 'auto' : 'none'};`;
   div.innerHTML = `<div class="winner" style="position:absolute;inset:0;padding:0;">${winnerInner(f)}</div>`;
   div.addEventListener('click', () => { if (selId !== f.id) sel(f.id); }, true);
