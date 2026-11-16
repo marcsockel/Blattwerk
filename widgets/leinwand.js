@@ -137,7 +137,7 @@ function lwElementHtml(it, d, aktiv) {
     const filtern = it.grau && !grauSrc;
     inner = it.src
       ? `<img src="${grauSrc || it.src}" draggable="false" alt=""${filtern ? ' class="img-sw" data-sw' : ''} style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
-           ${filtern ? 'filter:grayscale(100%);' : ''}${rahmen}box-sizing:border-box;border-radius:${it.rund ? 6 : 0}px;pointer-events:none;user-select:none;">`
+           ${filtern ? 'filter:grayscale(100%);' : ''}${(it.spiegelH || it.spiegelV) ? `transform:scale(${it.spiegelH ? -1 : 1},${it.spiegelV ? -1 : 1});` : ''}${rahmen}box-sizing:border-box;border-radius:${it.rund ? 6 : 0}px;pointer-events:none;user-select:none;">`
       : `<div style="position:absolute;inset:0;border:1.5px dashed #bbb;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:12px;">Bild</div>`;
   }
   const gewaehlt = aktiv && _lwSel && _lwSel.id === d.id && _lwSel.item === it.id;
@@ -288,7 +288,9 @@ WIDGETS.push({
     }
     if (it.kind === 'image') {
       html += `<div class="prow"><label>Farbe</label><div style="display:flex;gap:4px;">
-          ${tgl('Farbig', !it.grau, `lwSet(${d.id},'grau',false)`)}${tgl('◐ Schwarz-Weiß', !!it.grau, `lwSet(${d.id},'grau',true)`)}</div></div>`;
+          ${tgl('Farbig', !it.grau, `lwSet(${d.id},'grau',false)`)}${tgl('◐ Schwarz-Weiß', !!it.grau, `lwSet(${d.id},'grau',true)`)}</div></div>
+        <div class="prow"><label>Spiegeln</label><div style="display:flex;gap:4px;">
+          ${tgl('⇄ Waagerecht', !!it.spiegelH, `lwSet(${d.id},'spiegelH',${!it.spiegelH})`)}${tgl('⇅ Senkrecht', !!it.spiegelV, `lwSet(${d.id},'spiegelV',${!it.spiegelV})`)}</div></div>`;
     }
     if (it.kind === 'text') {
       const font = it.font || 'inherit';

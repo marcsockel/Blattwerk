@@ -144,7 +144,11 @@ WIDGETS.push({
       [p.left, p.right].forEach(side => String(side).split(/[+\-·:]/).forEach(n => { dV = Math.max(dV, digitsOf(n.trim())); }));
     });
     const vglW = ((dV || maxDigits) * 1.2) + 'ch';
-    const lW = (dL || maxDigits) + 'ch', rW = (dR || maxDigits) + 'ch', resW = (dRes || maxDigits) + 'ch';
+    // 1.2ch je Ziffer – so breit zeichnet digitCells eine Ziffer wirklich. Mit nur 1ch war der Slot
+    // schmaler als eine zweistellige Zahl: Päckchen mit nur einstelligen Zahlen wurden schmaler als
+    // die anderen, und „=" / Ergebnisfeld standen in Zeilen untereinander nicht mehr übereinander.
+    const slotW = n => ((n || maxDigits) * 1.2) + 'ch';
+    const lW = slotW(dL), rW = slotW(dR), resW = slotW(dRes);
     const cell = (val, align = "right", override = null, w = numW) => {
       const content = override !== null ? override : val === "_" ? box : numSpan(val, w);
       return `<td style="text-align:${align};${tdBase}min-width:${w};font-variant-numeric:tabular-nums;">${content}</td>`;

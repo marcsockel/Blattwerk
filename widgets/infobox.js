@@ -19,11 +19,12 @@ WIDGETS.push({
     html:"Hier steht ein wichtiger Hinweis.",
     icon:"",
     iconPos:"left",
+    symbol:"fragezeichen", symbolGroesse:"mittel",   // Start: mittleres Symbol links
     font:"inherit",
-    fontSize:13,
+    fontSize:20,
     align:"left",
     border:"thick",
-    bgColor:"",
+    bgColor:"#fef9c3",                               // leichtes Gelb
     textColor:"#333",
   }),
 
