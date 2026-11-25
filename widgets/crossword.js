@@ -256,7 +256,7 @@ WIDGETS.push({
     return `
       <div class="prow"><label>Wörter & Hinweise</label></div>
       <div style="font-size:11px;color:#888;margin-bottom:4px;">Format: Wort=Hinweis (ein Eintrag pro Zeile)</div>
-      <textarea onclick="event.stopPropagation()"
+      <textarea data-nolive onclick="event.stopPropagation()"
         onchange="cwUpdate(${d.id},this.value)"
         style="width:100%;font-family:monospace;font-size:11px;border:1.5px solid #ddd;border-radius:4px;
                padding:4px 6px;min-height:120px;resize:vertical;box-sizing:border-box;"

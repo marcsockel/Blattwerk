@@ -16,7 +16,7 @@ WIDGETS.push({
     const _frac  = d.widthFraction||(d.halfWidth?'1/2':'full');
     // Spaltenzahl wie beim Kästchenfeld aus der ECHTEN verfügbaren Breite (ekzFit misst
     // nach dem Layout, z.B. bei „Bündig" mehr Platz). Bis dahin: Schätzwert.
-    const est    = Math.max(1, Math.floor(fullCols*({'1/4':0.25,'1/3':1/3,'1/2':0.5,'2/3':2/3,'3/4':0.75,'full':1}[_frac]||1)));
+    const est    = Math.max(1, Math.floor(fullCols*(typeof widthFrac==='function'?widthFrac(d):1)));
     const maxC   = d.spalten || 0;                       // 0 = ganze Breite
     const fitKey = `${cs0}|${_frac}|${d.flush ? 1 : 0}|${maxC}`;
     const fitOk  = d._ekzFit && d._ekzFit.key === fitKey;

@@ -240,7 +240,7 @@ function zkPasst(d, o = {}) {
   const zr = o.zr ?? (d.zahlenraum || 20);
   const n  = o.n  ?? (d.nSchritte || 4);
   const valDigits = zr >= 1000 ? 3 : zr >= 100 ? 2 : 1;
-  const frac = ({'1/4':0.25,'1/3':1/3,'1/2':0.5,'2/3':2/3,'3/4':0.75,'full':1})[d.widthFraction || (d.halfWidth ? '1/2' : 'full')] || 1;
+  const frac = typeof widthFrac === 'function' ? widthFrac(d) : 1;
   const pfeil = Math.round(Math.round(ks * 0.42) * 0.85) * (valDigits + 0.5);
   const breite = (n + 1) * ks + n * (pfeil + 4);
   return breite <= 623 * frac;

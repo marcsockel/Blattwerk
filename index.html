@@ -179,6 +179,16 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);height:100vh;display:f
 .wwrap.wrep > .winner{pointer-events:none;}
 .wwrap.wrep:hover{outline:2px dashed var(--acc3);}
 .wwrap.bw-zu-breit > .winner{overflow:hidden;}
+/* Ziehgriff zwischen Reihen-Nachbarn (bwAddGrips) */
+.bw-grip{position:absolute;top:0;bottom:0;right:-10px;width:10px;cursor:col-resize;z-index:6;touch-action:none;}
+.bw-grip::before{content:'';position:absolute;left:3px;top:4px;bottom:4px;width:4px;border-radius:2px;background:transparent;transition:background .12s;}
+.bw-grip:hover::before,.bw-grip.aktiv::before{background:var(--acc3);}
+.bw-grip.gesperrt::before{background:#e64553;}
+.bw-grip.bw-grip-l{left:-10px;right:auto;}
+.float-child .bw-grip,.wrep .bw-grip{display:none!important;}
+.bw-grip-badge{position:absolute;top:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#1c1e23;color:#fff;
+  font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;pointer-events:none;}
+body.bw-resizing,body.bw-resizing *{cursor:col-resize!important;user-select:none!important;}
 .wwrap.bw-zu-breit{outline:2px dashed #e64553 !important;}
 .wwrap.bw-zu-breit::after{content:'Passt nicht in diese Breite';position:absolute;left:6px;bottom:-9px;z-index:5;
   font:700 10px/1 sans-serif;color:#fff;background:#e64553;padding:3px 6px;border-radius:3px;pointer-events:none;}
@@ -293,7 +303,7 @@ body.props-resizing iframe,body.props-resizing #canvas-area{pointer-events:none;
   /* Leerer Platz neben ½/⅓-Widgets bleibt im Druck als unsichtbarer Platzhalter erhalten –
      sonst wächst ein allein stehendes ½-Widget auf die volle Breite (≠ Bildschirm) */
   .wdz{visibility:hidden!important;border:none!important;min-height:0!important;}
-  #toolbar,#sidebar,#props,#props-resizer,.wacts,.dh,.group-handle,.float-grip,.float-resize,.gmbtn,.page-dz,.ov-fab,#overview-overlay,#pdf-hint,#print-warning,#img-picker-overlay,.ws-warn{display:none!important;}
+  #toolbar,#sidebar,#props,#props-resizer,.wacts,.dh,.group-handle,.float-grip,.float-resize,.bw-grip,.gmbtn,.page-dz,.ov-fab,#overview-overlay,#pdf-hint,#print-warning,#img-picker-overlay,.ws-warn{display:none!important;}
   .tbl-selcell{outline:none!important;}
   input,textarea,[contenteditable]{caret-color:transparent!important;} /* blinkender Cursor eines fokussierten Felds (z. B. Eingabekästchen) nicht mitdrucken */
   .float-noborder > .winner{outline:none!important;} /* Bildschirm-Hilfslinie nicht drucken */
@@ -750,10 +760,50 @@ function _imgRef(src){let i=_imgPool.indexOf(src);if(i<0){i=_imgPool.length;_img
 function _snap(){return JSON.stringify(widgets,(k,v)=>typeof v==="string"&&v.startsWith("data:")?{__img:_imgRef(v)}:v);}
 function _unsnap(s){return JSON.parse(s,(k,v)=>v&&typeof v==="object"&&"__img"in v?_imgPool[v.__img]:v);}
 function saveHistory(snap){
+  if(_liveMode) return;                                  // Live-Textfeld: History macht liveTA beim Verlassen
+  if(_liveSkipSave&&!snap){_liveSkipSave=false;return;}  // Vorher-Zustand wurde schon gesichert
   const s=snap||_snap();
   if(_history.length&&_history[_history.length-1]===s)return;
   _history.push(s);if(_history.length>50)_history.shift();_future=[];_dirty=true;scheduleDraftSave();
 }
+// ── Live-Textfelder im Eigenschaften-Panel ────────────────────────────────────
+// Textareas mit onchange-Handler (Listen, Aufgaben, Daten …) aktualisieren das Blatt
+// schon beim Tippen: 'input' ruft den VORHANDENEN onchange-Handler entprellt im
+// _liveMode auf (saveHistory + renderProps werden dabei übersprungen). Beim Verlassen
+// feuert 'change' normal: vorher wird der Zustand von vor dem Fokus als EIN
+// History-Schritt gesichert, der Handler läuft dann vollständig (inkl. renderProps).
+// Ausnahme: data-nolive (z. B. Kreuzworträtsel – würfelt bei jeder Änderung neu).
+var _liveMode=false,_liveSkipSave=false,_liveTA=null;
+function liveTAOk(el){ return el&&el.tagName==='TEXTAREA'&&el.onchange&&!el.hasAttribute('data-nolive')&&el.closest('#props'); }
+document.addEventListener('focusin',e=>{
+  if(!liveTAOk(e.target)) return;
+  _liveTA={el:e.target,snap:_snap(),changed:false,timer:null};
+});
+document.addEventListener('input',e=>{
+  const t=_liveTA; if(!t||t.el!==e.target) return;
+  t.changed=true; clearTimeout(t.timer);
+  t.timer=setTimeout(()=>liveTAFlush(t),200);
+});
+function liveTAFlush(t){
+  clearTimeout(t.timer); t.timer=null;
+  if(!t.el.isConnected||!t.el.onchange) return;
+  _liveMode=true;
+  try{ t.el.onchange.call(t.el,new Event('change')); }catch(err){ console.warn('Live-Textfeld:',err); }
+  finally{ _liveMode=false; }
+}
+document.addEventListener('change',e=>{
+  const t=_liveTA; if(!t||t.el!==e.target) return;
+  clearTimeout(t.timer); t.timer=null;
+  if(t.changed){ saveHistory(t.snap); _liveSkipSave=true; setTimeout(()=>{_liveSkipSave=false;},0); }
+  t.snap=_snap(); t.changed=false;               // falls das Feld fokussiert bleibt
+},true);
+document.addEventListener('focusout',e=>{
+  const t=_liveTA; if(!t||t.el!==e.target) return;
+  // Kein change (z. B. Text auf Ausgangswert zurückgetippt), aber Live-Update noch offen → nachziehen
+  if(t.timer&&t.changed) liveTAFlush(t);
+  _liveTA=null;
+});
+
 // Editier-Sitzung für Inputs, die beim Tippen direkt in die Daten schreiben:
 // onfocus=edFocus() merkt den Vorher-Zustand, onblur=edBlur() pusht ihn in die History.
 let _editSnapshot=null;
@@ -1099,17 +1149,17 @@ function bwZuBreitPruefen(scope) {
 
 // Passt der Inhalt eines Widgets in eine Breite (Anteil der Seite)? Rendert ihn dazu
 // unsichtbar in genau diese Breite und misst. Für das Sperren der Breiten-Knöpfe.
-function bwPasstInBreite(w, frac) {
+function bwPasstInBreite(w, frac, px) {
   const def = WIDGET_MAP[w.type];
   if (!def || frac >= 1) return true;
   if (['group','groupEnd','image','text','silbentext','gap_text','instruction','infobox','heading',
        'linebox','platzhalter','namedate','leinwand','floatbox','zeichenebene','pagebreak','textfluss',
        'eingabekaestchen','kaestchen'].includes(w.type)) return true;   // Kästchenfeld passt seine Spaltenzahl selbst an
   const page = document.querySelector('.page'); if (!page) return true;
-  const val = frac <= 0.25 ? '1/4' : frac <= 1/3 + 0.01 ? '1/3' : frac <= 0.5 ? '1/2' : frac <= 2/3 + 0.01 ? '2/3' : '3/4';
-  const k = JSON.parse(JSON.stringify(w)); k.widthFraction = val; k.halfWidth = val === '1/2';
+  const n12 = Math.max(1, Math.min(11, Math.round(frac * 12)));
+  const k = JSON.parse(JSON.stringify(w)); setFracTwelfths(k, n12);
   const n = Math.round(1 / frac);                       // Widgets je Reihe (≈) → 10 px Abstand dazwischen
-  const breite = Math.floor(geom().contentW * frac - 10 * (n - 1) / n);
+  const breite = px ? Math.floor(px) : Math.floor(geom().contentW * frac - 10 * (n - 1) / n);
   const box = document.createElement('div');
   box.style.cssText = `position:absolute;left:0;top:0;width:${breite}px;visibility:hidden;pointer-events:none;`;
   let html = '';
@@ -1271,19 +1321,26 @@ function makeWrap(w, idx, rowCtx) {
   return div;
 }
 
+// Breiten in Zwölfteln. Standardstufen behalten ihre Namen ('1/4','1/3','1/2','2/3','3/4','full'),
+// alle anderen (per Ziehgriff zwischen Reihen-Nachbarn) werden als 'n/12' gespeichert.
 function widthFrac(w){
-  if(w.widthFraction==='1/4') return 0.25;
-  if(w.widthFraction==='1/3') return 1/3;
-  if(w.widthFraction==='2/3') return 2/3;
-  if(w.widthFraction==='3/4') return 0.75;
-  if(w.widthFraction==='1/2'||w.halfWidth) return 0.5;
+  const m=w&&w.widthFraction?/^(\d+)\/(\d+)$/.exec(String(w.widthFraction)):null;
+  if(m&&+m[2]>0){const f=+m[1]/+m[2]; if(f>0&&f<1) return f;}
+  if(w&&w.halfWidth) return 0.5;
   return 1;
 }
+function fracName(n12){ return ({3:'1/4',4:'1/3',6:'1/2',8:'2/3',9:'3/4'})[n12]||(n12>=12?'full':n12+'/12'); }
+function fracLabel(n12){ return ({3:'¼',4:'⅓',6:'½',8:'⅔',9:'¾',12:'Voll'})[n12]||(n12+'/12'); }
+function setFracTwelfths(w,n12){ w.widthFraction=fracName(n12); w.halfWidth=(n12===6); if(n12>=12) bwZeileWeg(w); }
+// Ausrichtung in der Zeile (zeileBuendig: 'rechts'|'frei', zeileLinks: freie Zwölftel links bei 'frei').
+// Gilt NUR am ersten Widget einer Zeile; volle Breite → gelöscht.
+function bwZeileWeg(w){ delete w.zeileBuendig; delete w.zeileLinks; }
 function setWidth(id,val){
   const w=widgets.find(x=>x.id===id);if(!w)return;
   saveHistory();
   w.widthFraction=val;
   w.halfWidth=(val==='1/2');
+  if(val==='full') bwZeileWeg(w);
   render();renderProps(id);
 }
 
@@ -1301,9 +1358,8 @@ function layoutInto(wc, list, base){
     const u=units[i];
     const fu=Math.round(widthFrac(u.w)*12); // Zwölftel-Einheiten: ¼=3, ⅓=4, ½=6, ⅔=8, ¾=9, voll=12
     if(fu>=12){
-      const div=makeEl(u);if(div)wc.appendChild(div);i++;
+      const div=makeEl(u);if(div){wc.appendChild(div);if(!u.group)bwAddFullGrips(div,u.w);}i++;
     } else {
-      const rowStart=u.gIdx;
       const rowItems=[];
       let rem=12;
       let j=i;
@@ -1314,35 +1370,203 @@ function layoutInto(wc, list, base){
         rowItems.push({ u:cu, cfu });
         rem-=cfu;j++;
       }
-      const row=document.createElement("div");row.style.cssText="display:flex;gap:10px;margin-bottom:14px;";
+      i=j;
+      // Ausrichtung der Zeile (nur wirksam, wenn Platz frei ist): bestimmt allein das ERSTE
+      // Widget der Zeile (andere tragen nichts → beim Verschieben wandert keine Ausrichtung mit).
+      // „frei": zeileLinks = freie Zwölftel links (vom Nutzer gezogen), Rest rechts — keine Mitte-Suche.
+      const alw=rowItems[0].u.w||{};
+      const al=alw.zeileBuendig==='mitte'?'frei':(alw.zeileBuendig||'links');
+      const remL=rem>0?(al==='rechts'?rem:al==='frei'?Math.max(0,Math.min(rem,alw.zeileLinks!=null?alw.zeileLinks:Math.floor(rem/2))):0):0, remR=rem-remL;
+      const first=rowItems[0].u, last=rowItems[rowItems.length-1].u;
+      const insVor=first.gIdx;                                                   // Drop in linke Restfläche
+      const insNach=last.group?groupEndIndex(last.gIdx)+1:last.gIdx+1;             // Drop in rechte Restfläche
+      const row=document.createElement("div");row.className="wrow";row.style.cssText="display:flex;gap:10px;margin-bottom:14px;";
       const rowLen=rowItems.length;
+      const cells=[]; // für die Ziehgriffe: {el, cfu, w} (w=null → Restfläche)
+      if(remL>0){const dz=bwMakeDz(remL,rem,insVor,al);row.appendChild(dz);cells.push({el:dz,cfu:remL,w:null});}
       rowItems.forEach((item,pos)=>{
         const div=makeEl(item.u,{ inRow:true, posInRow:pos, rowLen });
         // min-width:0 → ein zu breiter Inhalt drückt den Nachbarn nicht mehr über den Seitenrand
         // (er wird stattdessen als „zu breit" markiert, s. bwZuBreitPruefen)
-        if(div){div.style.flex=String(item.cfu);div.style.minWidth="0";div.dataset.inrow="1";div.style.marginBottom="0";row.appendChild(div);}
+        if(div){div.style.flex=String(item.cfu);div.style.minWidth="0";div.dataset.inrow="1";div.style.marginBottom="0";row.appendChild(div);cells.push({el:div,cfu:item.cfu,w:item.u.w});}
       });
-      i=j;
-      if(rem>0){
-        const hIdx=rowStart;
-        const dz=document.createElement("div");
-        dz.className='wdz';
-        dz.style.cssText=`flex:${rem};border:2px dashed #ddd;border-radius:8px;min-height:40px;transition:border-color .12s,box-shadow .12s;`;
-        dz.ondragover=e=>{e.preventDefault();dz.style.borderColor="#89b4fa";dz.style.boxShadow="inset 0 0 0 2px #89b4fa";};
-        dz.ondragleave=()=>{dz.style.borderColor="#ddd";dz.style.boxShadow="";};
-        dz.ondrop=e=>{
-          e.preventDefault();dz.style.borderColor="#ddd";dz.style.boxShadow="";
-          if(dragSrc===null||dragSrc===hIdx)return;
-          const m=widgets.splice(dragSrc,1)[0];
-          const remFrac=rem>=9?'3/4':rem>=8?'2/3':rem>=6?'1/2':rem>=4?'1/3':'1/4'; // Rest (Zwölftel) → größte passende Breite
-          m.widthFraction=remFrac;m.halfWidth=(remFrac==='1/2');
-          const adj=dragSrc<hIdx?hIdx-1:hIdx;widgets.splice(adj+1,0,m);render();
-        };
-        row.appendChild(dz);
-      }
+      if(remR>0){const dz=bwMakeDz(remR,rem,insNach,al);row.appendChild(dz);cells.push({el:dz,cfu:remR,w:null});}
+      bwAddGrips(row,cells);
       wc.appendChild(row);
     }
   }
+}
+// Gestrichelte Restfläche einer Reihe. Ablegen: Widget bekommt den GANZEN freien Rest
+// der Zeile (rem) und wird bei insAt (Index in widgets[]) eingefügt.
+function bwMakeDz(cfu,rem,insAt,al){
+  const dz=document.createElement("div");
+  dz.className='wdz';
+  dz.style.cssText=`flex:${cfu};border:2px dashed #ddd;border-radius:8px;min-height:40px;transition:border-color .12s,box-shadow .12s;`;
+  dz.ondragover=e=>{e.preventDefault();dz.style.borderColor="#89b4fa";dz.style.boxShadow="inset 0 0 0 2px #89b4fa";};
+  dz.ondragleave=()=>{dz.style.borderColor="#ddd";dz.style.boxShadow="";};
+  dz.ondrop=e=>{
+    e.preventDefault();dz.style.borderColor="#ddd";dz.style.boxShadow="";
+    if(dragSrc===null)return;
+    const dw=widgets[dragSrc]; if(!dw||dw.type==='group'||dw.type==='groupEnd')return;
+    saveHistory();
+    const m=widgets.splice(dragSrc,1)[0];
+    setFracTwelfths(m,rem); // Widget bekommt genau den freien Rest (in Zwölfteln)
+    bwZeileWeg(m);                  // Zeile ist danach voll – Ausrichtung egal
+    widgets.splice(dragSrc<insAt?insAt-1:insAt,0,m);dragSrc=null;render();
+  };
+  return dz;
+}
+
+// ── Ziehgriffe ──────────────────────────────────────────────────────────────────
+// Innen: zwischen zwei Zellen einer Reihe (Widget|Widget, Widget|Restfläche,
+//   Restfläche|Widget) — verschiebt Zwölftel zwischen beiden, die Summe bleibt gleich
+//   → nichts rutscht in die nächste Zeile.
+// Außen: am linken/rechten Rand, wo KEINE Restfläche liegt — macht das Widget schmaler;
+//   links gezogen → Zeile wird rechtsbündig, rechts gezogen → linksbündig; liegt auf der
+//   anderen Seite schon Restfläche → „frei" (bleibt, wo es ist).
+// Rastet nur auf Breiten ein, in die der Inhalt passt (bwPasstInBreite, beim Anfassen
+// geprüft). Mindestbreite eines Widgets: 2/12.
+// WICHTIG: Griffe sitzen IN einem .wwrap (position:relative) und ragen per ±10px in den
+// Abstand. Die Reihe selbst bleibt unpositioniert, sonst misst checkOverflow falsch.
+const BW_GRIP_MIN=2;
+function bwGripOk(w){
+  if(!w||w.parent!=null||w.floating) return false;
+  if(['pagebreak','groupEnd','floatbox','zeichenebene'].includes(w.type)) return false;
+  return !(w.type==='textfluss'&&w.master!=null);
+}
+function bwMakeGrip(host,links,title,onDown){
+  const g=document.createElement('div');
+  g.className='bw-grip'+(links?' bw-grip-l':''); g.title=title;
+  g.draggable=false; g.ondragstart=e=>e.preventDefault();
+  g.onclick=e=>e.stopPropagation();
+  g.onpointerdown=e=>onDown(e,g);
+  host.appendChild(g);
+  return g;
+}
+function bwAddGrips(row,cells){
+  const n=cells.length;
+  for(let k=0;k<n-1;k++){
+    const a=cells[k], b=cells[k+1];
+    if(!a.w&&!b.w) continue;
+    if((a.w&&!bwGripOk(a.w))||(b.w&&!bwGripOk(b.w))) continue;
+    if(a.w) bwMakeGrip(a.el,false,'Ziehen: Breite verschieben',(e,g)=>bwGripStart(e,g,row,cells,k));
+    else    bwMakeGrip(b.el,true ,'Ziehen: Breite verschieben',(e,g)=>bwGripStart(e,g,row,cells,k));
+  }
+  const f=cells[0], l=cells[n-1];
+  if(f.w&&bwGripOk(f.w)) bwMakeGrip(f.el,true ,'Ziehen: schmaler machen (rechtsbündig)',(e,g)=>bwOuterGripStart(e,g,row,cells,'L'));
+  if(l.w&&bwGripOk(l.w)) bwMakeGrip(l.el,false,'Ziehen: schmaler machen (linksbündig)', (e,g)=>bwOuterGripStart(e,g,row,cells,'R'));
+}
+// Gemeinsamer Zieh-Ablauf: ok = erlaubte Werte, set(v) = Vorschau, fertig(v) = übernehmen
+function bwDrag(e,g,els,unit,start,ok,dir,label,set,fertig){
+  if(ok.length<2){ g.classList.add('gesperrt'); setTimeout(()=>g.classList.remove('gesperrt'),500); return; }
+  const badge=document.createElement('div'); badge.className='bw-grip-badge'; g.appendChild(badge);
+  let cur=start; badge.textContent=label(cur);
+  const x0=e.clientX, alt=els.map(el=>el.draggable);
+  els.forEach(el=>el.draggable=false);          // sonst startet beim Ziehen das Umsortieren
+  try{ g.setPointerCapture(e.pointerId); }catch(err){}
+  g.classList.add('aktiv'); document.body.classList.add('bw-resizing');
+  const move=ev=>{
+    const want=start+dir*(ev.clientX-x0)/unit;
+    let best=cur,bd=Infinity;
+    ok.forEach(v=>{const d=Math.abs(v-want); if(d<bd-1e-9){bd=d;best=v;}});
+    if(best===cur) return;
+    cur=best; badge.textContent=label(cur); set(cur);
+  };
+  const ende=()=>{
+    g.removeEventListener('pointermove',move); g.removeEventListener('pointerup',ende); g.removeEventListener('pointercancel',ende);
+    g.classList.remove('aktiv'); document.body.classList.remove('bw-resizing'); badge.remove();
+    els.forEach((el,i)=>el.draggable=alt[i]);
+    if(cur===start){ set(start); return; }
+    saveHistory(); fertig(cur);
+    render(); if(selId!==null) renderProps(selId);
+  };
+  g.addEventListener('pointermove',move); g.addEventListener('pointerup',ende); g.addEventListener('pointercancel',ende);
+}
+function bwPasst(w,n12,avail){ return n12>=12||bwPasstInBreite(w,n12/12,avail*n12/12); }
+// Innen-Griff zwischen cells[k] und cells[k+1]; Wert = Zwölftel der linken Zelle
+function bwGripStart(e,g,row,cells,k){
+  if(e.button!==0) return;
+  e.preventDefault(); e.stopPropagation();
+  const a=cells[k], b=cells[k+1], sum=a.cfu+b.cfu, L0=a.cfu;
+  const avail=row.clientWidth-10*(cells.length-1), unit=avail/12;
+  if(unit<=0) return;
+  const ok=[];
+  for(let L=(a.w?BW_GRIP_MIN:0);L<=sum-(b.w?BW_GRIP_MIN:0);L++){
+    if(L===L0||((!a.w||bwPasst(a.w,L,avail))&&(!b.w||bwPasst(b.w,sum-L,avail)))) ok.push(L);
+  }
+  const zeig=c=>{ c.el.style.flex=String(c.cfu); c.el.style.display=c.cfu>0?'':'none'; };
+  bwDrag(e,g,[a.el,b.el],unit,L0,ok,1,
+    L=>a.w&&b.w?`${fracLabel(L)} | ${fracLabel(sum-L)}`:fracLabel(a.w?L:sum-L),
+    L=>{ a.cfu=L; b.cfu=sum-L; zeig(a); zeig(b); },
+    L=>{ if(a.w) setFracTwelfths(a.w,L); if(b.w) setFracTwelfths(b.w,sum-L);
+         // Freie Zeile: neue Breite der linken Restfläche merken
+         const fw=cells.find(c=>c.w);
+         if(fw&&['frei','mitte'].includes(fw.w.zeileBuendig)) bwZeileSetzen(cells,'frei',cells[0].w?0:cells[0].cfu); });
+}
+// Außen-Griff am linken ('L') bzw. rechten ('R') Rand der Reihe; Wert = Zwölftel des Widgets
+function bwOuterGripStart(e,g,row,cells,side){
+  if(e.button!==0) return;
+  e.preventDefault(); e.stopPropagation();
+  const c=side==='L'?cells[0]:cells[cells.length-1], W0=c.cfu;
+  const avail=row.clientWidth-10*cells.length, unit=avail/12;   // + eine Lücke für die neue Restfläche
+  if(unit<=0) return;
+  const ok=[];
+  for(let W=BW_GRIP_MIN;W<=W0;W++) if(W===W0||bwPasst(c.w,W,avail)) ok.push(W);
+  const sp=document.createElement('div'); sp.className='wdz';
+  sp.style.cssText='border:2px dashed #ddd;border-radius:8px;min-height:40px;display:none;';
+  if(side==='L') row.insertBefore(sp,row.firstChild); else row.appendChild(sp);
+  bwDrag(e,g,[c.el],unit,W0,ok,side==='L'?-1:1,fracLabel,
+    W=>{ c.el.style.flex=String(W); sp.style.flex=String(W0-W); sp.style.display=W<W0?'':'none'; },
+    W=>{ setFracTwelfths(c.w,W);
+         // Liegt auf der Gegenseite schon Restfläche (vorher von dort verkleinert) → „frei":
+         // das Widget bleibt genau dort stehen, wo es nach dem Ziehen ist.
+         const gegen=side==='L'?!cells[cells.length-1].w:!cells[0].w;
+         if(gegen) bwZeileSetzen(cells,'frei',side==='L'?W0-W:cells[0].cfu);
+         else bwZeileSetzen(cells,side==='L'?'rechts':'links'); });
+}
+// Ausrichtung einer Zeile setzen: nur am ersten Widget, alle anderen der Zeile bereinigt
+function bwZeileSetzen(cells,val,links){
+  const ws=cells.filter(c=>c.w).map(c=>c.w);
+  ws.forEach(bwZeileWeg);
+  if(!ws.length||val==='links') return;
+  ws[0].zeileBuendig=val; if(val==='frei') ws[0].zeileLinks=links||0;
+}
+// Griffe an beiden Rändern eines Widgets in voller Breite: links gezogen → rechtsbündig,
+// rechts gezogen → linksbündig; daneben entsteht die gestrichelte Restfläche.
+function bwAddFullGrips(div,w){
+  if(!bwGripOk(w)||w.type==='group') return;
+  bwMakeGrip(div,true ,'Ziehen: schmaler machen (rechtsbündig)',(e,g)=>bwFullGripStart(e,g,div,w,'L'));
+  bwMakeGrip(div,false,'Ziehen: schmaler machen (linksbündig)', (e,g)=>bwFullGripStart(e,g,div,w,'R'));
+}
+function bwFullGripStart(e,g,div,w,side){
+  if(e.button!==0) return;
+  e.preventDefault(); e.stopPropagation();
+  const avail=div.getBoundingClientRect().width-10, unit=avail/12;   // wie eine Reihe: Widget + Restfläche
+  if(unit<=0) return;
+  const ok=[12];
+  for(let L=BW_GRIP_MIN;L<12;L++) if(bwPasst(w,L,avail)) ok.push(L);
+  bwDrag(e,g,[div],unit,12,ok,side==='L'?-1:1,fracLabel,
+    L=>{ div.style.width=L>=12?'':`calc((100% - 10px) * ${L} / 12)`;
+         div.style.marginLeft=(side==='L'&&L<12)?`calc((100% - 10px) * ${12-L} / 12 + 10px)`:''; },
+    L=>{ setFracTwelfths(w,L); delete w.zeileLinks; if(side==='L') w.zeileBuendig='rechts'; else delete w.zeileBuendig; });
+}
+// Ausrichtung einer Zeile setzen (Layout-Eigenschaften): Links/Rechts — „Frei" entsteht nur durch Ziehen
+function bwSetZeile(id,val){
+  const w=widgets.find(x=>x.id===id); if(!w) return;
+  saveHistory();
+  const wrap=document.querySelector(`.wwrap[data-id="${id}"]`);
+  const row=wrap&&wrap.parentElement&&wrap.parentElement.classList.contains('wrow')?wrap.parentElement:null;
+  const ids=row?[...row.children].filter(c=>c.dataset&&c.dataset.id).map(c=>+c.dataset.id):[id];
+  bwZeileSetzen(ids.map(i=>({w:widgets.find(x=>x.id===i)})).filter(c=>c.w),val==='rechts'?'rechts':'links');
+  _dirty=true; scheduleDraftSave();
+  render(); renderProps(id);
+}
+// Ist das Widget das erste einer Zeile (mit weiteren Zellen)? → nur dort Ausrichtung wählbar
+function bwErstesInZeile(id){
+  const wrap=document.querySelector(`.wwrap[data-id="${id}"]`);
+  const row=wrap&&wrap.parentElement&&wrap.parentElement.classList.contains('wrow')?wrap.parentElement:null;
+  if(!row) return true;
+  return [...row.children].find(c=>c.dataset&&c.dataset.id)===wrap;
 }
 
 // Drop-Ziel am Seitenende: löst ein gezogenes Widget aus einer Gruppe und legt es
@@ -1407,6 +1631,7 @@ function renderPage(pageWidgets, pageIdx, range, isAutoPage, nextIsAuto){
         el.title=`Wiederholung von Seite ${k?origSeite(k.gIdx):1} – zum Ändern dort das Original bearbeiten`;
       });
       rc.querySelectorAll('.wdz').forEach(dz=>{dz.style.visibility='hidden';dz.ondragover=dz.ondragleave=dz.ondrop=null;});
+      rc.querySelectorAll('.bw-grip').forEach(g=>g.remove());
       pageDiv.appendChild(rc);
     }
   }
@@ -1542,7 +1767,7 @@ function openOverview(oldPositions = null, draggedStableId = null, scrollTop = 0
       const pw = page.offsetWidth;
 
       const clone = page.cloneNode(true);
-      clone.querySelectorAll('.wacts,.dh,.group-handle,.float-grip,.float-resize,.page-end').forEach(el => el.remove());
+      clone.querySelectorAll('.wacts,.dh,.group-handle,.float-grip,.float-resize,.bw-grip,.page-end').forEach(el => el.remove());
       clone.style.cssText = clone.style.cssText +
         `;transform:scale(${scale});transform-origin:top left;margin:0;
          cursor:default;pointer-events:none;box-shadow:none;border-radius:0;
@@ -2028,6 +2253,8 @@ function sfLayoutBlock(id,w){
   const FR={'1/4':0.25,'1/3':1/3,'1/2':0.5,'2/3':2/3,'3/4':0.75,'full':1};
   // Breiten, in die der Inhalt nicht passt, sind gesperrt (die aktuelle bleibt wählbar, aber rot)
   const passt={}; Object.keys(FR).forEach(v=>{ passt[v]=FR[v]>=1||bwPasstInBreite(w,FR[v]); });
+  const frei=FR[wf]===undefined;                       // per Ziehgriff eingestellt (z. B. 5/12)
+  if(frei) passt[wf]=bwPasstInBreite(w,widthFrac(w));
   const btns=[['1/4','¼'],['1/3','⅓'],['1/2','½'],['2/3','⅔'],['3/4','¾'],['full','Voll']].map(([val,lbl])=>{
     const on=wf===val, gesperrt=!passt[val]&&!on, rot=!passt[val]&&on;
     return `
@@ -2055,8 +2282,19 @@ function sfLayoutBlock(id,w){
         ${[['Nein',false],['Wiederholen',true]].map(([lbl,val])=>{const on=!!w.jedeSeite===val;return `<button onclick="event.stopPropagation();upd(${id},'jedeSeite',${val})" style="flex:1;padding:5px 4px;border-radius:4px;border:1.5px solid ${on?'#89b4fa':'#ddd'};background:${on?'#e8f0ff':'#fff'};font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;color:${on?'#1c1e23':'#999'};">${lbl}</button>`;}).join('')}
       </div>
     </div>${w.jedeSeite?'<div style="font-size:10px;color:#aaa;margin-top:4px;">Erscheint oben auf allen folgenden Seiten. Geändert wird nur hier, am Original.</div>':''}`:'';
-  return `<div style="display:flex;gap:4px;">${btns}</div>${hinweis}
-    ${wf!=='full'?'<div style="font-size:10px;color:#aaa;margin-top:4px;">Widgets gleicher Zeile erscheinen nebeneinander.</div>':''}
+  const zb=w.zeileBuendig==='mitte'?'frei':(w.zeileBuendig||'links');
+  const zbtn=(val,lbl)=>{const on=zb===val, aus=val==='frei'&&!on;
+    return `<button ${aus?'disabled title="Entsteht, wenn man das Widget an beiden Rändern schmaler zieht"':`onclick="event.stopPropagation();bwSetZeile(${id},'${val}')"`} style="flex:1;padding:5px 4px;border-radius:4px;border:1.5px solid ${on?'#89b4fa':'#ddd'};background:${on?'#e8f0ff':'#fff'};font-family:inherit;font-size:11px;font-weight:700;cursor:${aus?'default':'pointer'};opacity:${aus?0.4:1};color:${on?'#1c1e23':'#999'};">${lbl}</button>`;};
+  const zeileRow=wf==='full'?'':!bwErstesInZeile(id)?`
+    <div style="font-size:10px;color:#aaa;margin-top:8px;">Ausrichtung in der Zeile: am ersten Widget der Zeile einstellen.</div>`:`
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+      <span style="font-size:11px;font-weight:700;color:#666;flex-shrink:0;">In der Zeile</span>
+      <div style="display:flex;gap:4px;flex:1;">${zbtn('links','Links')}${zbtn('frei','Frei')}${zbtn('rechts','Rechts')}</div>
+    </div>
+    <div style="font-size:10px;color:#aaa;margin-top:4px;">Wirkt nur, wenn in der Zeile Platz frei ist. „Frei" entsteht durch Ziehen an beiden Rändern.</div>`;
+  return `<div style="display:flex;gap:4px;">${btns}</div>${hinweis}${zeileRow}
+    ${frei?`<div style="font-size:10.5px;color:#666;margin-top:4px;">Aktuell: ${Math.round(widthFrac(w)*12)}/12 der Breite</div>`:''}
+    ${wf!=='full'?'<div style="font-size:10px;color:#aaa;margin-top:4px;">Widgets gleicher Zeile erscheinen nebeneinander. Die Breite zwischen zwei Nachbarn lässt sich an der Trennlinie ziehen.</div>':''}
     ${flushRow}${repRow}`;
 }
 function standardFooter(id,w){
@@ -2083,6 +2321,7 @@ function standardFooter(id,w){
 }
 
 function renderProps(id){
+  if(_liveMode) return;            // beim Tippen nicht neu aufbauen (Fokus/Cursor bleiben) – passiert beim Verlassen
   const w=widgets.find(x=>x.id===id);
   const p=document.getElementById("pi");
   if(!w){p.innerHTML='<span style="color:#bbb;">Widget auswählen</span>';return;}
