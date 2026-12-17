@@ -54,7 +54,7 @@ WIDGETS.push({
           `</div>`;
       }
       return `<div style="position:relative;border-bottom:1.5px solid #999;height:${h(26)}px;margin-bottom:${h(6)}px;">` +
-        (showText ? textOverlay(seg, Math.round(answerFs * 0.1) - 3, txtColor) : '') +
+        (showText ? textOverlay(seg, -Math.round(answerFs * 0.2) + baselineAdj, txtColor) : '') +
         `</div>`;
     };
 
